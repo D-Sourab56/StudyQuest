@@ -6,13 +6,17 @@ import {
   CheckCircle2,
   Loader2,
   LockKeyhole,
+  LogOut,
   ShieldCheck,
 } from "lucide-react";
 
 import { useAuth } from "../context/AuthContext";
 import { useStorageMode } from "../context/StorageModeContext";
 
-import { supabase } from "../lib/supabase";
+import {
+  supabase,
+  clearQrDevice,
+} from "../lib/supabase";
 import { createPrivateAccount } from "../services/authService";
 
 import { SubjectSyncStatus } from "./SubjectSyncStatus";
@@ -197,7 +201,83 @@ export function PrivateAccountPanel() {
       setIsSigningOut(false);
     }
   }
+  // =========================================
+  // PRIVATE ACCOUNT LOGOUT
+  // =========================================
 
+  async function handlePrivateLogout() {
+    if (
+      isBusy ||
+      isQrLoading ||
+      !hasPrivateSession ||
+      !accountUserId
+    ) {
+      return;
+    }
+
+    const savedQr = localStorage.getItem(
+      `studyquest:account-qr:v1:${accountUserId}`
+    );
+
+    // Protect newly created accounts from lockout.
+    if (
+      !isQrAccount &&
+      (!savedQr || !/^SQ1:[a-f0-9]{64}$/.test(savedQr))
+    ) {
+      setError(
+        "Please generate and download your account QR code before logging out."
+      );
+      return;
+    }
+
+    const confirmed = window.confirm(
+      "Are you sure you want to log out?\n\n" +
+      "Make sure you have downloaded and safely saved " +
+      "your permanent account QR code.\n\n" +
+      "Your study data will not be deleted."
+    );
+
+    if (!confirmed) {
+      return;
+    }
+
+    setIsSigningOut(true);
+    setError(null);
+    setNotice(null);
+
+    try {
+      const { data, error: sessionError } =
+        await supabase.auth.getSession();
+
+      if (sessionError) {
+        throw sessionError;
+      }
+
+      if (data.session) {
+        const { error: signOutError } =
+          await supabase.auth.signOut({
+            scope: "local",
+          });
+
+        if (signOutError) {
+          throw signOutError;
+        }
+      }
+
+      clearQrDevice();
+      setQrImage(null);
+
+      window.location.replace("/");
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to log out."
+      );
+    } finally {
+      setIsSigningOut(false);
+    }
+  }
 
   // =========================================
   // PERMANENT ACCOUNT QR
@@ -505,8 +585,53 @@ export function PrivateAccountPanel() {
               </div>
             )}
           </div>
+          {/* LOGOUT */}
 
+          <div
+            style={{
+              marginTop: 24,
+              padding: 20,
+              borderRadius: 18,
+              border: "1px solid rgba(220,38,38,0.25)",
+            }}
+          >
+            <h3
+              style={{
+                margin: "0 0 10px",
+                color: "var(--text-primary)",
+              }}
+            >
+              Log out
+            </h3>
 
+            <p className="page-description">
+              Sign out of your current account.
+              Make sure you have saved your account
+              QR code before logging out.
+            </p>
+
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={handlePrivateLogout}
+              disabled={isBusy || isQrLoading}
+              style={{
+                marginTop: 16,
+                color: "#dc2626",
+                border: "1px solid #dc2626",
+              }}
+            >
+              {isSigningOut ? (
+                <Loader2 size={17} />
+              ) : (
+                <LogOut size={17} />
+              )}
+
+              {isSigningOut
+                ? "Logging out..."
+                : "Log out"}
+            </button>
+          </div>
           {/* RECOVERY INFORMATION */}
 
           <p

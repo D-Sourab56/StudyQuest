@@ -519,16 +519,22 @@ export function StorageScopeGate({
   // =========================================
 
   if (user === null && !isQrAccount) {
-    return (
-      <main className="page-container">
-        <section
-          className="panel"
-          style={{
-            maxWidth: 540,
-            margin: "60px auto",
-            padding: 32,
-          }}
-        >
+  return (
+    <main
+      style={{
+        minHeight: "100dvh",
+        padding: "24px 16px",
+        boxSizing: "border-box",
+      }}
+    >
+      <section
+        className="panel"
+        style={{
+          maxWidth: 540,
+          margin: "0 auto",
+          padding: 32,
+        }}
+      >
           {/* PAGE HEADING */}
 
           <p className="panel-label">
