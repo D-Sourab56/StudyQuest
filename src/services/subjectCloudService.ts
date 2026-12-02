@@ -238,14 +238,41 @@ const { error } = await client
     throw new Error(error.message);
   }
 }
+// =========================================
+// FETCH ARCHIVED SUBJECT NAMES
+// =========================================
+
+export async function fetchArchivedSubjectNames(
+  expectedUserId?: string
+): Promise<Record<string, string>> {
+  const { userId, client } =
+    await requirePrivateAccount(expectedUserId);
+
+  const { data, error } = await client
+    .from("subjects")
+    .select("id, name")
+    .eq("user_id", userId)
+    .not("deleted_at", "is", null);
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  return Object.fromEntries(
+    (data ?? []).map((row) => [
+      row.id,
+      row.name,
+    ])
+  );
+}
 
 // =========================================
 // EXPORT SERVICE
 // =========================================
-
 export const subjectCloudService = {
   fetchCloudSubjects,
   fetchCloudSubjectSnapshot,
   saveCloudSubject,
   deleteCloudSubject,
+  fetchArchivedSubjectNames,
 };

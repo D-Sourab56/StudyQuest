@@ -9,6 +9,11 @@ import {
 } from "lucide-react";
 
 import { Link } from "react-router";
+import { useEffect, useState } from "react";
+import { useAuth } from "../context/AuthContext";
+import {
+  fetchArchivedSubjectNames,
+} from "../services/subjectCloudService";
 import { settingsService } from "../services/settingsService";
 
 import {
@@ -206,6 +211,42 @@ function formatSessionDate(
 // =========================================
 
 function Dashboard() {
+  const { accountUserId } = useAuth();
+
+  const [archivedSubjects, setArchivedSubjects] =
+    useState<{
+      accountId: string;
+      names: Record<string, string>;
+    } | null>(null);
+
+  useEffect(() => {
+    if (!accountUserId) {
+      return;
+    }
+
+    let cancelled = false;
+
+    fetchArchivedSubjectNames(accountUserId)
+      .then((names) => {
+        if (!cancelled) {
+          setArchivedSubjects({
+            accountId: accountUserId,
+            names,
+          });
+        }
+      })
+      .catch((error: unknown) => {
+        console.warn(
+          "Could not load archived subject names:",
+          error
+        );
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [accountUserId]);
+
   const settings = settingsService.getSettings();
   const dailyGoalMs = settings.dailyGoalMinutes * 60_000;
   // =========================================
@@ -657,9 +698,14 @@ function Dashboard() {
                     >
                       <div className="dashboard-recent-main">
                         <strong>
-                          {subjectNames.get(
-                            session.subjectId
-                          ) ?? "Deleted subject"}
+                          {subjectNames.get(session.subjectId) ??
+                            (
+                              archivedSubjects &&
+                              archivedSubjects.accountId === accountUserId &&
+                              archivedSubjects.names[session.subjectId]
+                                ? `${archivedSubjects.names[session.subjectId]} (Deleted)`
+                                : "Archived session"
+                            )}
                         </strong>
 
                         <time

@@ -35,6 +35,10 @@ import type {
   ActivityPeriod,
   ActivityView,
 } from "../utils/studyActivity";
+import { useAuth } from "../context/AuthContext";
+import {
+  fetchArchivedSubjectNames,
+} from "../services/subjectCloudService";
 
 // =========================================
 // TYPES
@@ -398,6 +402,41 @@ function History() {
   // =========================================
   // INDEPENDENT FILTER STATES
   // =========================================
+    const { accountUserId } = useAuth();
+
+      const [archivedSubjects, setArchivedSubjects] =
+        useState<{
+          accountId: string;
+          names: Record<string, string>;
+        } | null>(null);
+
+      useEffect(() => {
+        if (!accountUserId) {
+          return;
+        }
+
+        let cancelled = false;
+
+        fetchArchivedSubjectNames(accountUserId)
+          .then((names) => {
+            if (!cancelled) {
+              setArchivedSubjects({
+                accountId: accountUserId,
+                names,
+              });
+            }
+          })
+          .catch((error: unknown) => {
+            console.warn(
+              "Could not load archived subject names:",
+              error
+            );
+          });
+
+        return () => {
+          cancelled = true;
+        };
+      }, [accountUserId]);
 
   const [preferences, setPreferences] =
     useState<HistoryPreferences>(
@@ -405,12 +444,6 @@ function History() {
     );
 
   const overviewFilters = DEFAULT_FILTER;
-
-  const activityFilters =
-    preferences.activity;
-
-  const sessionFilters =
-    preferences.sessions;
 
   // =========================================
   // SAVE FILTER PREFERENCES
@@ -465,48 +498,50 @@ function History() {
       subject.name,
     ])
   );
+  function resolveSubjectFilter(
+  filters: HistoryFilterState
+): HistoryFilterState {
+  if (
+    filters.subjectId !== "all" &&
+    !subjectById.has(filters.subjectId)
+  ) {
+    return {
+      ...filters,
+      subjectId: "all",
+    };
+  }
+
+  return filters;
+}
+
+const activityFilters =
+  resolveSubjectFilter(preferences.activity);
+
+const sessionFilters =
+  resolveSubjectFilter(preferences.sessions);
 
   // =========================================
   // SUBJECT DROPDOWN OPTIONS
   // =========================================
 
-  const savedSubjectOptions: HistorySelectOption[] =
-    Array.from(
-      new Set(
-        sessions.map(
-          (session) => session.subjectId
-        )
-      )
-    )
-      .map((subjectId) => {
-        const subject =
-          subjectById.get(subjectId);
-
-        return {
-          value: subjectId,
-
-          label:
-            subject?.name ??
-            "Deleted subject",
-
-          description:
-            subject?.category ??
-            undefined,
-        };
-      })
-      .sort((a, b) =>
-        a.label.localeCompare(b.label)
-      );
-
-  const subjectOptions: HistorySelectOption[] = [
-    {
-      value: "all",
-      label: "All subjects",
-      description: "Every study subject",
-    },
-
-    ...savedSubjectOptions,
-  ];
+const savedSubjectOptions: HistorySelectOption[] =
+  subjects
+    .map((subject) => ({
+      value: subject.id,
+      label: subject.name,
+      description: subject.category ?? undefined,
+    }))
+    .sort((a, b) =>
+      a.label.localeCompare(b.label)
+    );
+    const subjectOptions: HistorySelectOption[] = [
+  {
+    value: "all",
+    label: "All subjects",
+    description: "Every study subject",
+  },
+  ...savedSubjectOptions,
+];
 
   // =========================================
   // INDEPENDENT FILTER RESULTS
@@ -796,10 +831,8 @@ function History() {
           onChange={(next) => {
             setPreferences((current) => ({
               ...current,
-              sessions: next,
+              activity: next,
             }));
-
-            setSessionLimit(3);
           }}
         />
 
@@ -1025,10 +1058,16 @@ function History() {
         ) : (
           <div className="history-session-list" id="history-session-list">
             {filteredSessions.slice(0, sessionLimit).map((session) => {
+              const archivedName =
+                archivedSubjects?.accountId === accountUserId
+                  ? archivedSubjects?.names[session.subjectId]
+                  : undefined;
+
               const subjectName =
-                subjectNames.get(
-                  session.subjectId
-                ) ?? "Deleted subject";
+                subjectNames.get(session.subjectId) ??
+                (archivedName
+                  ? `${archivedName} (Deleted)`
+                  : "Archived session");
 
               const earnedXP = getEarnedXP(
                 session,
